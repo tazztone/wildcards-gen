@@ -85,6 +85,7 @@ def complex_smart_kwargs():
     }
 
 
+@pytest.mark.network
 def test_full_stack_no_collisions(mock_ml_stack, complex_smart_kwargs):
     """
     Test that the entire flow from GUI -> Dataset -> Smart -> Arranger

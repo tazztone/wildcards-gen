@@ -7,6 +7,7 @@ Smoke tests for CLI commands.
 import os
 import shutil
 import subprocess
+import sys
 import unittest
 
 
@@ -27,7 +28,7 @@ class TestCLIIntegration(unittest.TestCase):
 
     def run_cli(self, args):
         """Helper to run CLI command."""
-        cmd = ["uv", "run", "python", "-m", "wildcards_gen.cli"] + args
+        cmd = [sys.executable, "-m", "wildcards_gen.cli"] + args
         return subprocess.run(cmd, capture_output=True, text=True, timeout=60)
 
     def test_help(self):

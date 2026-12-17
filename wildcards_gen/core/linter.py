@@ -5,10 +5,13 @@ Uses embedding models (Qwen3, MPNet, MiniLM) and HDBSCAN* to detect
 semantic outliers in wildcard lists.
 """
 
-import logging
-from typing import Any, Dict, List, Tuple, cast
+from __future__ import annotations
 
-import numpy as np
+import logging
+from typing import TYPE_CHECKING, Any, Dict, List, Tuple, cast
+
+if TYPE_CHECKING:
+    import numpy as np
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +55,8 @@ def load_embedding_model(model_name: str = "qwen3"):
 
 def compute_list_embeddings(model, terms: List[str]):
     """Encode terms using selected embedding model."""
+    import numpy as np
+
     if not terms:
         return np.array([])
     return model.encode(terms, show_progress_bar=False)
@@ -66,6 +71,7 @@ def get_hdbscan_clusters(embeddings: np.ndarray, min_cluster_size: int = 2) -> T
         probabilities: Membership probabilities
     """
     import hdbscan
+    import numpy as np
 
     if len(embeddings) < min_cluster_size + 1:
         # Not enough data to cluster meaningfully
@@ -116,7 +122,7 @@ def lint_file(file_path: str, model_name: str, threshold: float) -> Tuple[Dict[s
 
     if not check_dependencies():
         raise ImportError(
-            "Missing dependencies. Install with: pip install wildcards-gen[lint] (or uv pip install 'wildcards-gen[lint]')"
+            "Missing dependencies. Install with: pip install 'wildcards-gen[analysis]' (or uv pip install -e '.[analysis]')"
         )
 
     mgr = StructureManager()

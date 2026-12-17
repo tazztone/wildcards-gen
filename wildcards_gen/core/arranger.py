@@ -10,15 +10,17 @@ Key features:
 - Robust fallback naming ("Group 1", "Group 2") for generic clusters
 """
 
+from __future__ import annotations
+
 import hashlib
 import io
 import logging
 import re
 import sqlite3
-from typing import Any, Dict, List, Optional, Tuple, cast
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, cast
 
-import numpy as np
-from sklearn.metrics.pairwise import euclidean_distances
+if TYPE_CHECKING:
+    import numpy as np
 
 from .config import config
 from .linter import (
@@ -42,12 +44,16 @@ _INITIALIZED_DBS: set[str] = set()
 
 
 def _serialize_vector(vec: Any) -> bytes:
+    import numpy as np
+
     buf = io.BytesIO()
     np.save(buf, np.asarray(vec), allow_pickle=False)
     return buf.getvalue()
 
 
 def _deserialize_vector(blob: bytes) -> Any:
+    import numpy as np
+
     return np.load(io.BytesIO(blob), allow_pickle=False)
 
 
@@ -68,6 +74,8 @@ def _init_db():
 
 def get_cached_embeddings(model, terms: List[str], model_name: Optional[str] = None):
     """Get embeddings with persistent SQLite caching + memory fallback."""
+    import numpy as np
+
     if not terms:
         return np.array([])
 
@@ -215,6 +223,9 @@ def get_medoid_name(cluster_embeddings: np.ndarray, cluster_terms: List[str]) ->
         return None
 
     try:
+        import numpy as np
+        from sklearn.metrics.pairwise import euclidean_distances
+
         # 1. Compute Centroid
         centroid = np.mean(cluster_embeddings, axis=0)
 
@@ -257,6 +268,9 @@ def _generate_descriptive_name(
     # Find the actual medoid term for validation/examples
     medoid_term = None
     try:
+        import numpy as np
+        from sklearn.metrics.pairwise import euclidean_distances
+
         centroid = np.mean(cluster_embeddings, axis=0)
         distances = euclidean_distances([centroid], cluster_embeddings)
         medoid_idx = np.argmin(distances)
@@ -326,6 +340,7 @@ def extract_unique_keywords(
     Extract top keywords that distinguish this cluster from the global set using TF-IDF.
     """
     try:
+        import numpy as np
         from sklearn.feature_extraction.text import TfidfVectorizer
 
         if not cluster_terms or not all_terms:
@@ -456,7 +471,7 @@ def compute_umap_embeddings(
             _UMAP_CACHE.pop(next(iter(_UMAP_CACHE)))
 
         _UMAP_CACHE[cache_key] = result
-        return cast(np.ndarray, result)
+        return cast("np.ndarray", result)
 
     except ImportError:
         logger.debug("umap-learn not installed. Skipping dimensionality reduction.")

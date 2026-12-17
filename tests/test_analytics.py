@@ -51,3 +51,12 @@ def test_comparator_flattening():
     assert flat["cat"] == "animal/mammal"
     assert flat["car"] == "vehicle"
     assert len(flat) == 3
+
+
+def test_metrics_check_dependencies_missing_sklearn():
+    from unittest.mock import patch
+
+    from wildcards_gen.analytics import metrics
+
+    with patch("importlib.util.find_spec", return_value=None):
+        assert metrics.check_dependencies() is False

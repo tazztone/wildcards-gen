@@ -42,3 +42,6 @@ jobs:
 
     - name: Run Mypy Type Check
       run: uv run mypy .
+
+    - name: Run Unit Tests
+      run: uv run pytest -m "not network"

@@ -4,6 +4,7 @@ Stability Metrics for Taxonomy Evaluation.
 This module implements metrics to compare two versions of a taxonomy.
 """
 
+import importlib.util
 import logging
 from typing import Dict, Set
 
@@ -12,10 +13,7 @@ logger = logging.getLogger(__name__)
 
 def check_dependencies():
     """Ensure sklearn is installed."""
-    try:
-        return True
-    except ImportError:
-        return False
+    return importlib.util.find_spec("sklearn") is not None
 
 
 def calculate_stability(
@@ -36,7 +34,7 @@ def calculate_stability(
         - adjusted_rand_index: Similarity of the clustering (structural stability).
     """
     if not check_dependencies():
-        raise ImportError("Missing 'scikit-learn'. Install with: pip install wildcards-gen[lint]")
+        raise ImportError("Missing 'scikit-learn'. Install with: pip install 'wildcards-gen[analysis]'")
 
     from sklearn.metrics import adjusted_rand_score
 

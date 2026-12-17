@@ -9,6 +9,7 @@ from wildcards_gen.core.datasets.imagenet import generate_imagenet_tree
 from wildcards_gen.core.wordnet import get_primary_synset
 
 
+@pytest.mark.network
 def test_integration_pipeline_shaping(mock_wn, sample_hierarchy, mock_arranger_deps):
     """
     Test that generate_imagenet_tree:

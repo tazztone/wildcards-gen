@@ -5,6 +5,7 @@ from wildcards_gen.core.linter import check_dependencies
 
 
 # Only run if dependencies are present
+@pytest.mark.network
 @pytest.mark.skipif(not check_dependencies(), reason="Missing ML dependencies")
 def test_smoke_arrange_list():
     """Run arrange_list on a small list of terms to verify no exceptions."""

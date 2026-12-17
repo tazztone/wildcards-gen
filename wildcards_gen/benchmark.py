@@ -1,12 +1,12 @@
 import sys
 
-import pytest
-
 
 def main():
     """
     Run performance benchmarks using pytest.
     """
+    import pytest
+
     print("Running benchmarks...")
     # Run pytest on the benchmark test file
     args = ["tests/test_benchmark_preview.py"] + sys.argv[1:]
