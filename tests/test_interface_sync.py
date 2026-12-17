@@ -47,46 +47,59 @@ def base_kwargs():
 
 
 def test_imagenet_signature_sync(base_kwargs):
+    from wildcards_gen.core.builder import TaxonomyNode
+
+    tree = TaxonomyNode(name="entity", metadata={"is_root": True}, items=["a"])
     with (
-        patch("wildcards_gen.core.datasets.imagenet.generate_imagenet_tree") as mock_gen,
+        patch("wildcards_gen.core.datasets.imagenet.generate_imagenet_tree", return_value=tree) as mock_gen,
+        patch("wildcards_gen.core.builder.HierarchyBuilder") as mock_builder_cls,
         patch("wildcards_gen.gui.save_and_preview", return_value=("path", "preview")),
     ):
-        # Call the handler which calls the dataset function
+        mock_builder_cls.return_value.build.return_value = {"entity": ["a"]}
         generate_dataset_handler(**base_kwargs)
 
-        # Verify it was called and DID NOT raise TypeError
         assert mock_gen.called
-        args, kwargs = mock_gen.call_args
-        assert "umap_n_neighbors" in kwargs
-        assert "umap_min_dist" in kwargs
-        assert "hdbscan_min_samples" in kwargs
+        smart_cfg = mock_builder_cls.call_args.args[0]
+        assert smart_cfg.umap_n_neighbors == 15
+        assert smart_cfg.umap_min_dist == 0.1
+        assert smart_cfg.hdbscan_min_samples == 5
 
 
 def test_tencent_signature_sync(base_kwargs):
+    from wildcards_gen.core.builder import TaxonomyNode
+
     base_kwargs["dataset_name"] = "Tencent ML-Images"
+    tree = TaxonomyNode(name="thing", metadata={"is_root": True}, items=["a"])
     with (
-        patch("wildcards_gen.core.datasets.tencent.generate_tencent_hierarchy") as mock_gen,
+        patch("wildcards_gen.core.datasets.tencent.generate_tencent_hierarchy", return_value=tree) as mock_gen,
+        patch("wildcards_gen.core.builder.HierarchyBuilder") as mock_builder_cls,
         patch("wildcards_gen.gui.save_and_preview", return_value=("path", "preview")),
     ):
+        mock_builder_cls.return_value.build.return_value = {"thing": ["a"]}
         generate_dataset_handler(**base_kwargs)
 
         assert mock_gen.called
-        args, kwargs = mock_gen.call_args
-        assert "umap_n_neighbors" in kwargs
-        assert "umap_min_dist" in kwargs
-        assert "hdbscan_min_samples" in kwargs
+        smart_cfg = mock_builder_cls.call_args.args[0]
+        assert smart_cfg.umap_n_neighbors == 15
+        assert smart_cfg.umap_min_dist == 0.1
+        assert smart_cfg.hdbscan_min_samples == 5
 
 
 def test_openimages_signature_sync(base_kwargs):
+    from wildcards_gen.core.builder import TaxonomyNode
+
     base_kwargs["dataset_name"] = "Open Images"
+    tree = TaxonomyNode(name="Entity", metadata={"is_root": True}, items=["a"])
     with (
-        patch("wildcards_gen.core.datasets.openimages.generate_openimages_hierarchy") as mock_gen,
+        patch("wildcards_gen.core.datasets.openimages.generate_openimages_hierarchy", return_value=tree) as mock_gen,
+        patch("wildcards_gen.core.builder.HierarchyBuilder") as mock_builder_cls,
         patch("wildcards_gen.gui.save_and_preview", return_value=("path", "preview")),
     ):
+        mock_builder_cls.return_value.build.return_value = {"Entity": ["a"]}
         generate_dataset_handler(**base_kwargs)
 
         assert mock_gen.called
-        args, kwargs = mock_gen.call_args
-        assert "umap_n_neighbors" in kwargs
-        assert "umap_min_dist" in kwargs
-        assert "hdbscan_min_samples" in kwargs
+        smart_cfg = mock_builder_cls.call_args.args[0]
+        assert smart_cfg.umap_n_neighbors == 15
+        assert smart_cfg.umap_min_dist == 0.1
+        assert smart_cfg.hdbscan_min_samples == 5

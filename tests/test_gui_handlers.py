@@ -45,30 +45,35 @@ class TestGUIHandlers(unittest.TestCase):
         mock_gen.assert_called_once()
 
     def test_lint_handler_logic(self):
-        """Test linter handler logic flow."""
-        mock_file = MagicMock()
-        mock_file.name = "test.yaml"
+        """Test linter handler logic flow for both file objects and Gradio 6 str paths."""
+        import os
+        import tempfile
 
-        # Patch the local import inside the function
-        with (
-            patch("wildcards_gen.core.linter.lint_file") as mock_lint,
-            patch("wildcards_gen.core.linter.clean_structure") as mock_clean,
-        ):
-            mock_clean.return_value = {"cleaned": True}
+        with tempfile.TemporaryDirectory() as tmpdir:
+            sample_path = os.path.join(tmpdir, "test.yaml")
+            mock_file = MagicMock()
+            mock_file.name = sample_path
 
-            # Case 1: No outliers
-            mock_lint.return_value = ({"issues": []}, MagicMock())
-            res, update, path = gui.lint_handler(mock_file, "qwen3", 0.1)
-            self.assertIn("No outliers", res)
+            with (
+                patch("wildcards_gen.core.linter.lint_file") as mock_lint,
+                patch("wildcards_gen.core.linter.clean_structure") as mock_clean,
+            ):
+                mock_clean.return_value = {"cleaned": True}
 
-            # Case 2: Outliers found
-            mock_lint.return_value = (
-                {"issues": [{"path": "root", "outliers": [{"term": "bad", "score": 0.9}]}]},
-                MagicMock(),
-            )
-            res, update, path = gui.lint_handler(mock_file, "qwen3", 0.1)
-            self.assertIn("Found 1 Potential Outliers", res)
-            self.assertIn("| **0.90** | `bad` |", res)
+                # Case 1: No outliers (file object)
+                mock_lint.return_value = ({"issues": []}, MagicMock())
+                res, update, path = gui.lint_handler(mock_file, "qwen3", 0.1)
+                self.assertIn("No outliers", res)
+
+                # Case 2: Outliers found (Gradio 6 str filepath)
+                mock_lint.return_value = (
+                    {"issues": [{"path": "root", "outliers": [{"term": "bad", "score": 0.9}]}]},
+                    MagicMock(),
+                )
+                res, update, path = gui.lint_handler(sample_path, "qwen3", 0.1)
+                self.assertIn("Found 1 Potential Outliers", res)
+                self.assertIn("| **0.90** | `bad` |", res)
+                self.assertTrue(path.startswith(tmpdir))
 
     @patch("wildcards_gen.core.analyze.compute_dataset_stats")
     @patch("wildcards_gen.core.analyze.suggest_thresholds")
@@ -99,6 +104,89 @@ class TestGUIHandlers(unittest.TestCase):
         self.assertEqual(d, 4)
         self.assertEqual(h, 50)
         self.assertEqual(l, 5)
+
+    def test_save_and_preview_blocks_path_traversal(self):
+        import os
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmpdir, patch.object(gui.config, "output_dir", tmpdir):
+            out_path, _ = gui.save_and_preview({"a": ["b"]}, "../../evil.yaml")
+            self.assertEqual(os.path.dirname(out_path), tmpdir)
+            self.assertEqual(os.path.basename(out_path), "evil.yaml")
+
+            out_path2, _ = gui.save_and_preview({"a": ["b"]}, "/etc/passwd")
+            self.assertEqual(os.path.dirname(out_path2), tmpdir)
+
+    def test_generate_dataset_empty_root_returns_three_tuple(self):
+        res = gui.generate_dataset_handler(
+            "ImageNet",
+            "Standard",
+            "",
+            3,
+            "out.yaml",
+            False,
+            "none",
+            True,
+            False,
+            4,
+            50,
+            5,
+            False,
+            False,
+            False,
+            "minilm",
+            0.1,
+            False,
+            0.1,
+            5,
+        )
+        self.assertEqual(len(res), 3)
+        self.assertEqual(res[2], [])
+
+    def test_generate_dataset_splits_exclude_strings_and_save_stats_false(self):
+        with (
+            patch("wildcards_gen.gui.save_and_preview", return_value=("/tmp/out.yaml", "a: [1]")),
+            patch("wildcards_gen.gui.imagenet.generate_imagenet_tree", return_value={"a": ["1"]}) as mock_gen,
+            patch.object(
+                gui.config,
+                "get",
+                side_effect=lambda k, d=None: False if k == "generation.save_stats" else d,
+            ),
+        ):
+            preview, summary, files = gui.generate_dataset_handler(
+                "ImageNet",
+                "Standard",
+                "dog.n.01",
+                3,
+                "out.yaml",
+                False,
+                "none",
+                True,
+                False,
+                4,
+                50,
+                5,
+                False,
+                False,
+                False,
+                "minilm",
+                0.1,
+                False,
+                0.1,
+                5,
+                exclude_subtree="n02084071, n02121808",
+                exclude_regex=".*foo.*\n.*bar.*",
+                fast_preview=True,
+            )
+            self.assertEqual(files, ["/tmp/out.yaml"])
+            kw = mock_gen.call_args.kwargs
+            self.assertEqual(kw["exclude_subtree"], ["n02084071", "n02121808"])
+            self.assertEqual(kw["exclude_regex"], [".*foo.*", ".*bar.*"])
+
+    def test_update_ds_ui_coco_resets_strategy(self):
+        updates = gui.update_ds_ui("COCO", "Smart")
+        self.assertEqual(updates[1]["value"], "Standard")
+        self.assertFalse(updates[1]["interactive"])
 
 
 if __name__ == "__main__":

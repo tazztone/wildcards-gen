@@ -47,3 +47,39 @@ def test_cli_semantic_arrange_args():
     ]
     result_import = subprocess.run(cmd_import, capture_output=True, text=True)
     assert result_import.returncode == 0, f"Import check failed: {result_import.stderr}"
+
+
+def test_cmd_lint_forwards_zero_threshold_and_output_format():
+    from argparse import Namespace
+    from unittest.mock import patch
+
+    from wildcards_gen.cli import cmd_lint
+
+    args = Namespace(file="x.yaml", model="minilm", threshold=0.0, clean=False, output="json")
+    with (
+        patch("wildcards_gen.core.linter.check_dependencies", return_value=True),
+        patch("wildcards_gen.core.linter.lint_file", return_value=({"issues": []}, {})) as mock_lint,
+        patch("wildcards_gen.core.linter.print_lint_report") as mock_print,
+    ):
+        cmd_lint(args)
+
+    assert mock_lint.call_args.args[2] == 0.0
+    assert mock_print.call_args.kwargs["output_format"] == "json"
+
+
+def test_cmd_enrich_preserves_input_on_invalid_llm_yaml(tmp_path):
+    from argparse import Namespace
+    from unittest.mock import patch
+
+    from wildcards_gen.cli import cmd_enrich
+
+    target = tmp_path / "keep.yaml"
+    original = "animals:\n  - dog\n"
+    target.write_text(original, encoding="utf-8")
+    args = Namespace(input=str(target), output=None, topic="animals", api_key="k", model="m")
+    with patch("wildcards_gen.core.llm.LLMEngine.enrich_instructions", return_value="not: [valid: yaml"):
+        with pytest.raises(SystemExit) as exc:
+            cmd_enrich(args)
+
+    assert exc.value.code == 1
+    assert target.read_text(encoding="utf-8") == original

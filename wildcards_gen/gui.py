@@ -1,7 +1,8 @@
 import datetime
 import logging
 import os
-from typing import Any, Dict, cast
+import re
+from typing import Any, cast
 
 import gradio as gr
 from nltk.corpus import wordnet as wn
@@ -144,9 +145,12 @@ def save_and_preview(data, output_name):
 
     output_dir = config.output_dir
     os.makedirs(output_dir, exist_ok=True)
-    if not output_name.endswith(".yaml"):
-        output_name += ".yaml"
-    output_path = os.path.join(output_dir, output_name)
+    safe_name = os.path.basename((output_name or "").strip())
+    if not safe_name or safe_name in {".", ".."}:
+        safe_name = "skeleton.yaml"
+    if not safe_name.endswith(".yaml"):
+        safe_name += ".yaml"
+    output_path = os.path.join(output_dir, safe_name)
 
     with open(output_path, "w", encoding="utf-8") as f:
         f.write(yaml_str)
@@ -195,7 +199,7 @@ def update_ds_ui(dataset_name, strategy):
     is_imagenet = dataset_name == "ImageNet"
     can_use_smart = dataset_name in SMART_DATASETS
     is_smart = (strategy == "Smart") and can_use_smart
-    new_strategy = "Smart" if (can_use_smart and dataset_name != "COCO") else strategy
+    new_strategy = "Standard" if not can_use_smart else strategy
 
     return [
         gr.update(visible=is_imagenet),  # ds_imagenet_group
@@ -277,87 +281,70 @@ def generate_dataset_handler(
         else:
             preview_limit = None
 
-        # Common kwargs for smart datasets
-        smart_kwargs: Dict[str, Any] = {"stats": stats}  # Always pass stats if available
-        if is_smart:
-            smart_kwargs.update(
-                {
-                    "smart": True,
-                    "min_significance_depth": int(min_depth),
-                    "min_hyponyms": int(min_hyponyms),
-                    "min_leaf_size": int(min_leaf),
-                    "merge_orphans": merge_orphans,
-                    "semantic_cleanup": semantic_clean,
-                    "semantic_model": semantic_model,
-                    "semantic_threshold": float(semantic_threshold),
-                    "semantic_arrangement": semantic_arrange,
-                    "semantic_arrangement_threshold": float(semantic_arrange_threshold),
-                    "semantic_arrangement_min_cluster": int(semantic_arrange_min_cluster),
-                    "semantic_arrangement_method": semantic_arrange_method,
-                    "debug_arrangement": debug_arrangement,
-                    "preview_limit": preview_limit,
-                    "umap_n_neighbors": int(umap_neighbors),
-                    "umap_min_dist": float(umap_dist),
-                    "hdbscan_min_samples": int(min_samples),
-                    "orphans_label_template": orphans_template,
-                }
-            )
+        def _split_list(val: Any):
+            if isinstance(val, str):
+                items = [s.strip() for s in re.split(r"[,\n]", val) if s.strip()]
+                return items or None
+            return val
 
+        data: Any = None
         if dataset_name == "ImageNet":
             if not root:
                 return (
                     None,
                     "Error: Root synset required for ImageNet (e.g. entity.n.01)",
+                    [],
                 )
             progress(0.2, desc="Downloading ImageNet metadata...")
 
-            kwargs = {
-                "root_synset_str": root,
-                "max_depth": int(depth),
-                "filter_set": filter_set if filter_set != "none" else None,
-                "with_glosses": with_glosses,
-                "strict_filter": strict_filter,
-                "blacklist_abstract": blacklist_abstract,
-                "exclude_regex": exclude_regex,
-                "exclude_subtree": exclude_subtree,
-                "smart": is_smart,
-            }
-            if is_smart:
-                kwargs.update(smart_kwargs)
-
-            data = cast(Any, imagenet.generate_imagenet_tree(**kwargs))
+            data = cast(
+                Any,
+                imagenet.generate_imagenet_tree(
+                    root_synset_str=root,
+                    max_depth=int(depth),
+                    filter_set=filter_set if filter_set != "none" else None,
+                    with_glosses=with_glosses,
+                    strict_filter=strict_filter,
+                    blacklist_abstract=blacklist_abstract,
+                    exclude_regex=_split_list(exclude_regex),
+                    exclude_subtree=_split_list(exclude_subtree),
+                    preview_limit=preview_limit,
+                ),
+            )
 
         elif dataset_name == "COCO":
             progress(0.2, desc="Loading COCO API...")
             data = cast(Any, coco.generate_coco_hierarchy(with_glosses=with_glosses))
         elif dataset_name == "Open Images":
             progress(0.2, desc="Loading Open Images metadata...")
-            kwargs = {
-                "max_depth": int(depth),
-                "with_glosses": with_glosses,
-                "smart": is_smart,
-                "bbox_only": bbox_only,
-                "progress_callback": progress,
-            }
-            if is_smart:
-                kwargs.update(smart_kwargs)
-
-            data = cast(Any, openimages.generate_openimages_hierarchy(**kwargs))
+            data = cast(
+                Any,
+                openimages.generate_openimages_hierarchy(
+                    max_depth=int(depth),
+                    with_glosses=with_glosses,
+                    bbox_only=bbox_only,
+                    preview_limit=preview_limit,
+                ),
+            )
 
         elif dataset_name == "Tencent ML-Images":
             progress(0.2, desc="Loading Tencent dictionary...")
-            kwargs = {
-                "max_depth": int(depth),
-                "with_glosses": with_glosses,
-                "smart": is_smart,
-            }
-            if is_smart:
-                kwargs.update(smart_kwargs)
+            data = cast(
+                Any,
+                tencent.generate_tencent_hierarchy(
+                    max_depth=int(depth),
+                    with_glosses=with_glosses,
+                    preview_limit=preview_limit,
+                ),
+            )
+        else:
+            raise ValueError(f"Unknown dataset: {dataset_name}")
 
-            data = cast(Any, tencent.generate_tencent_hierarchy(**kwargs))
+        if data is None:
+            return "Error: Failed to extract dataset hierarchy.", "", []
 
         # 3. Process via HierarchyBuilder (converts TaxonomyNode -> CommentedMap)
-        if data is not None and isinstance(data, TaxonomyNode):
+        if isinstance(data, TaxonomyNode):
             from wildcards_gen.core.builder import HierarchyBuilder
             from wildcards_gen.core.smart import SmartConfig
 
@@ -377,6 +364,10 @@ def generate_dataset_handler(
                 semantic_arrangement_method=semantic_arrange_method,
                 debug_arrangement=debug_arrangement,
                 orphans_label_template=orphans_template,
+                preview_limit=preview_limit,
+                umap_n_neighbors=int(umap_neighbors),
+                umap_min_dist=float(umap_dist),
+                hdbscan_min_samples=int(min_samples),
             )
 
             builder = HierarchyBuilder(config_obj, stats=stats)
@@ -386,6 +377,7 @@ def generate_dataset_handler(
                 data = builder._to_commented_map(data)
 
         output_path, preview = save_and_preview(data, output_name)
+        files = [output_path]
 
         # Save Stats
         if config.get("generation.save_stats"):
@@ -395,8 +387,11 @@ def generate_dataset_handler(
             base_path = os.path.join(config.output_dir, stem)
             os.makedirs(config.output_dir, exist_ok=True)
 
-            stats.save_to_json(f"{base_path}.stats.json")
-            stats.save_summary_log(f"{base_path}.log")
+            log_path = f"{base_path}.log"
+            json_path = f"{base_path}.stats.json"
+            stats.save_to_json(json_path)
+            stats.save_summary_log(log_path)
+            files.extend([log_path, json_path])
 
         # No summary markdown anymore, just duration and status
         summary_md = "### ✅ Generation Complete\n"
@@ -410,11 +405,7 @@ def generate_dataset_handler(
                 f"\n> [!WARNING]\n> **Fast Preview Limit Reached**\n> Processed {limit_val} items. Output is truncated."
             )
 
-        # Return summary and list of files [yaml, log, json]
-        log_path = f"{base_path}.log"
-        json_path = f"{base_path}.stats.json"
-
-        return preview, summary_md, [output_path, log_path, json_path]
+        return preview, summary_md, files
     except Exception as e:
         logger.exception("Dataset generation failed")
         return f"Error: {str(e)}", "", []
@@ -639,7 +630,7 @@ def lint_handler(file_obj, model, threshold, progress=gr.Progress()):
     try:
         from wildcards_gen.core.linter import clean_structure, lint_file
 
-        output_path = file_obj.name
+        output_path = file_obj if isinstance(file_obj, str) else file_obj.name
         # Run Lint - returns report and the original structure object
         result, structure = lint_file(output_path, model, float(threshold))
         issues = result.get("issues", [])
@@ -704,10 +695,6 @@ def launch_gui(share=False, port=None):
                     value=f"🔑 API: {'✅ Set' if initial_key else '❌ Not Set'}",
                     elem_id="api-status",
                 )
-
-        # Global State
-        api_key_state = gr.State(initial_key)
-        model_state = gr.State(config.model)
 
         # Global State
         api_key_state = gr.State(initial_key)
@@ -951,12 +938,6 @@ def launch_gui(share=False, port=None):
                                     value=False,
                                     info='Filter out purely structural nodes (e.g., "abstraction", "entity").',
                                 )
-                                ds_bbox_only = gr.Checkbox(
-                                    label="Legacy BBox Mode",
-                                    value=False,
-                                    visible=False,
-                                    info="Only include classes with bounding box annotations.",
-                                )  # Bound to ds_openimages_group logic but kept here
 
                             ds_exclude_subtree = gr.Textbox(
                                 label="Exclude Subtrees",
@@ -970,8 +951,12 @@ def launch_gui(share=False, port=None):
                             )
 
                         with gr.Group(visible=False) as ds_openimages_group:
-                            # This is a dummy group used for visibility logic in update_ds_ui
-                            pass
+                            ds_bbox_only = gr.Checkbox(
+                                label="Legacy BBox Mode",
+                                value=False,
+                                visible=True,
+                                info="Only include classes with bounding box annotations.",
+                            )
 
                     # --- Right Column: Status & Preview ---
                     with gr.Column(scale=3):

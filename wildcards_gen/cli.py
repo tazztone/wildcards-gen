@@ -205,7 +205,7 @@ def cmd_dataset_imagenet(args):
 
     if not tree:
         print("Error: Failed to extract ImageNet tree")
-        return
+        sys.exit(1)
 
     # 2. Build (Smart Processing)
     if smart_config.enabled:
@@ -216,7 +216,7 @@ def cmd_dataset_imagenet(args):
         builder = HierarchyBuilder(smart_config)
         hierarchy = builder._to_commented_map(tree)
         # Ensure it's wrapped in root name if not already
-        if tree.name not in hierarchy:
+        if not isinstance(hierarchy, dict) or tree.name not in hierarchy:
             from ruamel.yaml.comments import CommentedMap
 
             res = CommentedMap()
@@ -281,7 +281,7 @@ def cmd_dataset_openimages(args):
 
     if not tree:
         print("Error: Failed to extract Open Images tree")
-        return
+        sys.exit(1)
 
     # 2. Build
     if smart_config.enabled:
@@ -290,7 +290,7 @@ def cmd_dataset_openimages(args):
     else:
         builder = HierarchyBuilder(smart_config)
         hierarchy = builder._to_commented_map(tree)
-        if tree.name not in hierarchy:
+        if not isinstance(hierarchy, dict) or tree.name not in hierarchy:
             from ruamel.yaml.comments import CommentedMap
 
             res = CommentedMap()
@@ -342,7 +342,7 @@ def cmd_dataset_tencent(args):
 
     if not tree:
         print("Error: Failed to extract Tencent tree")
-        return
+        sys.exit(1)
 
     # 2. Build
     if smart_config.enabled:
@@ -351,7 +351,7 @@ def cmd_dataset_tencent(args):
     else:
         builder = HierarchyBuilder(smart_config)
         hierarchy = builder._to_commented_map(tree)
-        if tree.name not in hierarchy:
+        if not isinstance(hierarchy, dict) or tree.name not in hierarchy:
             from ruamel.yaml.comments import CommentedMap
 
             res = CommentedMap()
@@ -405,13 +405,20 @@ def cmd_categorize(args):
         sys.exit(1)
 
     # Parse the LLM output
-    structure = mgr.from_string(structure_yaml)
+    try:
+        structure = mgr.from_string(structure_yaml)
+    except Exception as e:
+        print(f"Error: LLM returned invalid YAML: {e}")
+        sys.exit(1)
+    if not isinstance(structure, dict):
+        print("Error: LLM returned empty or non-mapping YAML")
+        sys.exit(1)
 
     # Categorize all terms
     categorized = engine.categorize_terms(terms, structure_yaml)
 
     if categorized:
-        mgr.merge_categorized_data(structure, categorized)
+        mgr.merge_categorized_data(cast(Any, structure), categorized)
 
     mgr.save_structure(structure, args.output)
     print(f"✓ Saved categorized hierarchy to {args.output}")
@@ -437,7 +444,14 @@ def cmd_create(args):
         print("Error: Failed to generate structure")
         sys.exit(1)
 
-    structure = mgr.from_string(structure_yaml)
+    try:
+        structure = mgr.from_string(structure_yaml)
+    except Exception as e:
+        print(f"Error: LLM returned invalid YAML: {e}")
+        sys.exit(1)
+    if not isinstance(structure, dict):
+        print("Error: LLM returned empty or non-mapping YAML")
+        sys.exit(1)
     mgr.save_structure(structure, args.output)
     print(f"✓ Saved taxonomy to {args.output}")
 
@@ -470,7 +484,14 @@ def cmd_enrich(args):
         print("Error: Failed to enrich structure")
         sys.exit(1)
 
-    enriched = mgr.from_string(enriched_yaml)
+    try:
+        enriched = mgr.from_string(enriched_yaml)
+    except Exception as e:
+        print(f"Error: LLM returned invalid YAML (input preserved): {e}")
+        sys.exit(1)
+    if not isinstance(enriched, dict):
+        print("Error: LLM returned empty or non-mapping YAML (input preserved)")
+        sys.exit(1)
     output = args.output or args.input
     mgr.save_structure(enriched, output)
     print(f"✓ Saved enriched hierarchy to {output}")
@@ -513,19 +534,19 @@ def cmd_lint(args):
 
     file_path = args.file
     model_name = args.model or "qwen3"
-    threshold = float(args.threshold) if args.threshold else 0.1
+    threshold = float(args.threshold) if args.threshold is not None else 0.1
     do_clean = args.clean
 
     if not check_dependencies():
         print("❌ Linting requires extra dependencies.")
-        print("   Run: pip install wildcards-gen[lint]")
+        print("   Run: pip install 'wildcards-gen[analysis]'")
         return
 
     print(f"🔍 Linting {file_path} with {model_name} (threshold={threshold})...")
 
     try:
         report, structure = lint_file(file_path, model_name, threshold)
-        print_lint_report(report)
+        print_lint_report(report, output_format=args.output)
 
         if do_clean and report["issues"]:
             print("\n🧹 Cleaning structure...")
@@ -560,7 +581,7 @@ def cmd_compare(args):
 
     if not check_dependencies():
         print("❌ Analysis requires extra dependencies.")
-        print("   Run: pip install wildcards-gen[lint]")
+        print("   Run: pip install 'wildcards-gen[analysis]'")
         return
 
     from wildcards_gen.analytics.comparator import TaxonomyComparator
@@ -600,7 +621,7 @@ def main():
         parser.add_argument(
             "--smart",
             action="store_true",
-            help="Use semantic significance pruning (ignoring --depth)",
+            help="Use semantic significance pruning (still bounded by --depth)",
         )
         parser.add_argument(
             "--analyze",
@@ -776,7 +797,7 @@ def main():
         "--depth",
         type=int,
         default=config.get("generation.default_depth"),
-        help="Max depth (ignored if --smart)",
+        help="Max extraction depth",
     )
     p_tencent.add_argument("--no-glosses", action="store_true", help="Skip WordNet glosses")
     add_smart_args(p_tencent)
