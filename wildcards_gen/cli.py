@@ -14,7 +14,7 @@ import os
 import sys
 from typing import Any, Optional, cast
 
-import yaml
+from ruamel.yaml import YAML
 
 from .core.builder import HierarchyBuilder
 from .core.config import config
@@ -115,7 +115,7 @@ def load_smart_overrides(config_path: Optional[str]) -> dict:
 
     try:
         with open(config_path, "r", encoding="utf-8") as f:
-            data = yaml.safe_load(f)
+            data = YAML(typ="safe").load(f)
             if not isinstance(data, dict):
                 logger.warning(f"Invalid smart config format in {config_path} (expected dict)")
                 return {}

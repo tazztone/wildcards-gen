@@ -91,6 +91,39 @@ class TestBatchProcessor(unittest.TestCase):
         # Ensure submit was called 3 times
         self.assertEqual(mock_executor.submit.call_count, 3)
 
+    def test_run_single_job_builds_and_saves_taxonomy_node(self):
+        """run_single_job converts TaxonomyNode via HierarchyBuilder and writes valid YAML."""
+        from wildcards_gen.batch import JobConfig, run_single_job
+        from wildcards_gen.core.builder import TaxonomyNode
+        from wildcards_gen.core.structure import StructureManager
+
+        out_path = os.path.join(self.test_dir, "out", "tencent_job.yaml")
+        tree = TaxonomyNode(
+            name="Animals",
+            metadata={"is_root": True},
+            children=[TaxonomyNode(name="Dogs", items=["beagle", "poodle"])],
+        )
+        job = JobConfig(name="job1", dataset="tencent", params={"smart": False}, output_path=out_path)
+        with patch("wildcards_gen.batch.generate_tencent_hierarchy", return_value=tree):
+            res = run_single_job(job)
+
+        self.assertTrue(res["success"], res.get("error"))
+        loaded = StructureManager().load_structure(out_path)
+        self.assertIn("Animals", loaded)
+        self.assertEqual(list(loaded["Animals"]["Dogs"]), ["beagle", "poodle"])
+
+    def test_empty_manifest_and_report_newline(self):
+        """Empty manifest creates output dir without crashing; report table has newline after header."""
+        empty_manifest = os.path.join(self.test_dir, "empty.yaml")
+        with open(empty_manifest, "w") as f:
+            f.write("")
+        proc = BatchProcessor(empty_manifest)
+        proc.run()
+        report_path = os.path.join(self.test_dir, "output", "batch_report.md")
+        with open(report_path, "r") as f:
+            content = f.read()
+        self.assertIn("|---|---|---|---|---|---|\n", content)
+
 
 if __name__ == "__main__":
     unittest.main()

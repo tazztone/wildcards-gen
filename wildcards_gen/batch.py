@@ -7,12 +7,15 @@ import traceback
 from dataclasses import dataclass
 from typing import Any, Dict, List
 
-import yaml
+from ruamel.yaml import YAML
+from ruamel.yaml.comments import CommentedMap
 
+from .core.builder import HierarchyBuilder
 from .core.config import config
 from .core.datasets.imagenet import generate_imagenet_tree
 from .core.datasets.openimages import generate_openimages_hierarchy
 from .core.datasets.tencent import generate_tencent_hierarchy
+from .core.smart import SmartConfig
 from .core.stats import StatsCollector
 from .core.structure import StructureManager
 
@@ -39,7 +42,7 @@ class BatchProcessor:
 
     def _load_manifest(self):
         with open(self.manifest_path, "r", encoding="utf-8") as f:
-            data = yaml.safe_load(f)
+            data = YAML(typ="safe").load(f) or {}
         self.global_config = data.get("config", {})
         output_root = self.global_config.get("output_dir", "output")
         if not os.path.isabs(output_root):
@@ -131,6 +134,7 @@ class BatchProcessor:
         output_root = self.global_config.get("output_dir", "output")
         if not os.path.isabs(output_root):
             output_root = os.path.normpath(os.path.join(self.base_dir, output_root))
+        os.makedirs(output_root, exist_ok=True)
         report_path = os.path.join(output_root, "batch_report.md")
         mgr = StructureManager()
 
@@ -149,7 +153,7 @@ class BatchProcessor:
         with open(report_path, "w", encoding="utf-8") as f:
             f.write("# Batch Execution Report\n\n")
             f.write("| Job | Dataset | Nodes | Leaves | Duration | Status |\n")
-            f.write("|---|---|---|---|---|---|")
+            f.write("|---|---|---|---|---|---|\n")
             for res in results:
                 if not res.get("success"):
                     f.write(f"| {res['name']} | - | - | - | - | ❌ {res.get('error')} |\n")
@@ -174,54 +178,54 @@ def run_single_job(job: JobConfig) -> Dict:
         stats.set_metadata("job_name", job.name)
         stats.set_metadata("dataset", job.dataset)
         p = job.params
-        hierarchy = None
+        smart_config = SmartConfig(
+            enabled=p.get("smart", False),
+            min_depth=p.get("min_depth", 6),
+            min_hyponyms=p.get("min_hyponyms", 10),
+            min_leaf_size=p.get("min_leaf_size", 5),
+            merge_orphans=p.get("merge_orphans", False),
+            category_overrides=p.get("smart_overrides"),
+            semantic_cleanup=p.get("semantic_clean", False),
+            semantic_threshold=p.get("semantic_threshold", 0.1),
+            semantic_arrangement=p.get("semantic_arrange", False),
+            semantic_arrangement_threshold=p.get("semantic_arrange_threshold", 0.15),
+            semantic_arrangement_min_cluster=p.get("semantic_arrange_min_cluster", 5),
+            preview_limit=p.get("preview_limit"),
+        )
+        with_glosses = not p.get("no_glosses", False)
         if job.dataset == "tencent":
-            hierarchy = generate_tencent_hierarchy(
+            tree = generate_tencent_hierarchy(
                 max_depth=p.get("depth", 10),
-                with_glosses=not p.get("no_glosses", False),
-                smart=p.get("smart", False),
-                min_significance_depth=p.get("min_depth", 6),
-                min_hyponyms=p.get("min_hyponyms", 10),
-                min_leaf_size=p.get("min_leaf_size", 5),
-                merge_orphans=p.get("merge_orphans", False),
-                semantic_cleanup=p.get("semantic_clean", False),
-                semantic_threshold=p.get("semantic_threshold", 0.1),
-                semantic_arrangement=p.get("semantic_arrange", False),
-                semantic_arrangement_threshold=p.get("semantic_arrange_threshold", 0.15),
-                semantic_arrangement_min_cluster=p.get("semantic_arrange_min_cluster", 5),
-                stats=stats,
+                with_glosses=with_glosses,
                 preview_limit=p.get("preview_limit"),
-                smart_overrides=p.get("smart_overrides", None),
             )
         elif job.dataset == "imagenet":
-            hierarchy = generate_imagenet_tree(
+            tree = generate_imagenet_tree(
                 root_synset_str=p.get("root", "entity.n.01"),
                 max_depth=p.get("depth", 10),
-                smart=p.get("smart", False),
-                min_significance_depth=p.get("min_depth", 6),
-                min_hyponyms=p.get("min_hyponyms", 10),
-                min_leaf_size=p.get("min_leaf_size", 5),
-                merge_orphans=p.get("merge_orphans", False),
-                semantic_cleanup=p.get("semantic_clean", False),
-                semantic_threshold=p.get("semantic_threshold", 0.1),
+                with_glosses=with_glosses,
                 preview_limit=p.get("preview_limit"),
-                stats=stats,
             )
         elif job.dataset == "openimages":
-            hierarchy = generate_openimages_hierarchy(
+            tree = generate_openimages_hierarchy(
                 max_depth=p.get("depth", 10),
-                smart=p.get("smart", False),
+                with_glosses=with_glosses,
                 bbox_only=p.get("bbox_only", False),
-                min_significance_depth=p.get("min_depth", 6),
-                min_hyponyms=p.get("min_hyponyms", 10),
-                min_leaf_size=p.get("min_leaf_size", 5),
-                merge_orphans=p.get("merge_orphans", False),
-                semantic_cleanup=p.get("semantic_clean", False),
                 preview_limit=p.get("preview_limit"),
-                stats=stats,
             )
         else:
             raise ValueError(f"Unknown dataset: {job.dataset}")
+        if tree is None:
+            raise RuntimeError(f"Failed to extract hierarchy for dataset: {job.dataset}")
+        builder = HierarchyBuilder(smart_config, stats=stats)
+        if smart_config.enabled:
+            hierarchy = builder.build(tree)
+        else:
+            hierarchy = builder._to_commented_map(tree)
+            if not isinstance(hierarchy, dict) or tree.name not in hierarchy:
+                res = CommentedMap()
+                res[tree.name] = hierarchy
+                hierarchy = res
         mgr = StructureManager()
         mgr.save_structure(hierarchy, job.output_path)
         if config.get("generation.save_stats", True):
