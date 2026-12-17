@@ -62,6 +62,19 @@ def resolve_output_path(path: str) -> str:
     return os.path.join(config.output_dir, path)
 
 
+def _save_stats_for_output(stats: StatsCollector, output_path: str) -> None:
+    """Write .stats.json and .log alongside output_path when stats saving is enabled."""
+    if not config.get("generation.save_stats"):
+        return
+    base_path = os.path.splitext(output_path)[0]
+    out_dir = os.path.dirname(base_path)
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+    stats.save_to_json(f"{base_path}.stats.json")
+    stats.save_summary_log(f"{base_path}.log")
+    print(f"✓ Saved generation logs to {base_path}.log")
+
+
 def apply_smart_preset(args):
     """Apply preset values to args, with explicit flags taking precedence."""
     preset_name = getattr(args, "preset", None)
@@ -227,15 +240,7 @@ def cmd_dataset_imagenet(args):
     mgr = StructureManager()
     mgr.save_structure(hierarchy, output_path, format=args.format)
 
-    # Save stats
-    if config.get("generation.save_stats"):
-        filename = os.path.basename(output_path)
-        stem = os.path.splitext(filename)[0]
-        base_path = os.path.join(config.output_dir, stem)
-        os.makedirs(config.output_dir, exist_ok=True)
-        stats.save_to_json(f"{base_path}.stats.json")
-        stats.save_summary_log(f"{base_path}.log")
-        print(f"✓ Saved generation logs to {base_path}.log")
+    _save_stats_for_output(stats, output_path)
 
 
 def cmd_dataset_coco(args):
@@ -301,15 +306,7 @@ def cmd_dataset_openimages(args):
     mgr = StructureManager()
     mgr.save_structure(hierarchy, output_path, format=args.format)
 
-    # Save stats
-    if config.get("generation.save_stats"):
-        filename = os.path.basename(output_path)
-        stem = os.path.splitext(filename)[0]
-        base_path = os.path.join(config.output_dir, stem)
-        os.makedirs(config.output_dir, exist_ok=True)
-        stats.save_to_json(f"{base_path}.stats.json")
-        stats.save_summary_log(f"{base_path}.log")
-        print(f"✓ Saved generation logs to {base_path}.log")
+    _save_stats_for_output(stats, output_path)
 
 
 def cmd_dataset_tencent(args):
@@ -363,15 +360,7 @@ def cmd_dataset_tencent(args):
     mgr.save_structure(hierarchy, output_path, format=args.format)
     print(f"✓ Saved Tencent ML-Images hierarchy to {output_path}")
 
-    # Save stats
-    if config.get("generation.save_stats"):
-        filename = os.path.basename(output_path)
-        stem = os.path.splitext(filename)[0]
-        base_path = os.path.join(config.output_dir, stem)
-        os.makedirs(config.output_dir, exist_ok=True)
-        stats.save_to_json(f"{base_path}.stats.json")
-        stats.save_summary_log(f"{base_path}.log")
-        print(f"✓ Saved generation logs to {base_path}.log")
+    _save_stats_for_output(stats, output_path)
 
 
 def cmd_categorize(args):

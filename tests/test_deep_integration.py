@@ -3,28 +3,29 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pytest
 
+from wildcards_gen.core.config import config
 from wildcards_gen.gui import generate_dataset_handler
 
 
 @pytest.fixture
 def mock_ml_stack():
     """Mock the entire ML stack to allow deep integration testing without compute."""
+    mock_model = MagicMock()
+    shared_load = MagicMock(return_value=mock_model)
+
+    def side_effect_emb(model, terms):
+        return np.random.rand(len(terms), 384)
+
+    shared_emb = MagicMock(side_effect=side_effect_emb)
+
     with (
-        patch("wildcards_gen.core.linter.load_embedding_model") as mock_load,
-        patch("wildcards_gen.core.linter.compute_list_embeddings") as mock_emb,
+        patch("wildcards_gen.core.linter.load_embedding_model", new=shared_load),
+        patch("wildcards_gen.core.arranger.load_embedding_model", new=shared_load),
+        patch("wildcards_gen.core.linter.compute_list_embeddings", new=shared_emb),
+        patch("wildcards_gen.core.arranger.compute_list_embeddings", new=shared_emb),
         patch("wildcards_gen.core.arranger.compute_umap_embeddings") as mock_umap,
         patch("hdbscan.HDBSCAN") as mock_hdbscan,
     ):
-        # Mock model
-        mock_model = MagicMock()
-        mock_load.return_value = mock_model
-
-        # Mock embeddings (random noise)
-        def side_effect_emb(model, terms):
-            return np.random.rand(len(terms), 384)
-
-        mock_emb.side_effect = side_effect_emb
-
         # Mock UMAP (reduced noise)
         def side_effect_umap(embeddings, **kwargs):
             return np.random.rand(embeddings.shape[0], 5)
@@ -42,8 +43,8 @@ def mock_ml_stack():
         mock_instance.fit.side_effect = side_effect_hdbscan
 
         yield {
-            "load": mock_load,
-            "emb": mock_emb,
+            "load": shared_load,
+            "emb": shared_emb,
             "umap": mock_umap,
             "hdbscan": mock_hdbscan,
         }
@@ -85,14 +86,17 @@ def complex_smart_kwargs():
     }
 
 
-@pytest.mark.network
-def test_full_stack_no_collisions(mock_ml_stack, complex_smart_kwargs):
+def test_full_stack_no_collisions(mock_ml_stack, complex_smart_kwargs, tmp_path, monkeypatch):
     """
     Test that the entire flow from GUI -> Dataset -> Smart -> Arranger
     runs without any TypeError or parameter collisions.
     """
+    monkeypatch.setattr(config, "output_dir", str(tmp_path))
+    monkeypatch.setattr("wildcards_gen.core.arranger.DB_PATH", str(tmp_path / "embeddings.db"))
+
     # Mocking external data dependencies
     with (
+        patch("wildcards_gen.core.datasets.tencent.ensure_nltk_data"),
         patch(
             "wildcards_gen.core.datasets.tencent.download_tencent_hierarchy",
             return_value="/tmp/mock.csv",

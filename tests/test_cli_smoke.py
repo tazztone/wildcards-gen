@@ -83,3 +83,20 @@ def test_cmd_enrich_preserves_input_on_invalid_llm_yaml(tmp_path):
 
     assert exc.value.code == 1
     assert target.read_text(encoding="utf-8") == original
+
+
+def test_save_stats_writes_beside_output_path(tmp_path, monkeypatch):
+    from wildcards_gen.cli import _save_stats_for_output
+    from wildcards_gen.core.config import config
+    from wildcards_gen.core.stats import StatsCollector
+
+    default_dir = tmp_path / "default_out"
+    custom_dir = tmp_path / "custom_out"
+    monkeypatch.setattr(config, "output_dir", str(default_dir))
+
+    stats = StatsCollector()
+    _save_stats_for_output(stats, str(custom_dir / "my_tree.yaml"))
+
+    assert (custom_dir / "my_tree.stats.json").exists()
+    assert (custom_dir / "my_tree.log").exists()
+    assert not default_dir.exists()

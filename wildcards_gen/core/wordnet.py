@@ -17,15 +17,24 @@ from nltk.corpus import wordnet as wn
 logger = logging.getLogger(__name__)
 
 
+_nltk_download_attempted = False
+
+
 def ensure_nltk_data() -> None:
     """Ensure NLTK WordNet data is available."""
+    global _nltk_download_attempted
     try:
         wn.ensure_loaded()
     except LookupError:
+        if _nltk_download_attempted:
+            return
+        _nltk_download_attempted = True
         logger.info("Downloading WordNet data...")
         try:
-            nltk.download("wordnet", quiet=True)
-            nltk.download("omw-1.4", quiet=True)
+            ok_wn = nltk.download("wordnet", quiet=True)
+            ok_omw = nltk.download("omw-1.4", quiet=True)
+            if not (ok_wn and ok_omw):
+                logger.warning("WordNet data unavailable; proceeding without synset metadata.")
         except Exception as e:
             logger.error(f"Failed to download WordNet data: {e}")
             raise

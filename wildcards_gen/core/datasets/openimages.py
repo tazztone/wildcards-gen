@@ -131,7 +131,9 @@ def build_taxonomy_tree_from_synsets(
     node_data = synset_tree[wnid]
     synset = node_data["synset"]
     name = get_synset_name(synset) if synset else wnid.capitalize()
-    instruction = get_synset_gloss(synset) if synset and with_glosses else f"Items related to {name}"
+    instruction = (
+        ((get_synset_gloss(synset) if synset else None) or f"Items related to {name}") if with_glosses else None
+    )
 
     children = node_data["children"]
     if not children or depth >= max_depth:
@@ -205,7 +207,9 @@ def build_taxonomy_tree_from_json(
         name = "Entity"
 
     synset = get_primary_synset(name.lower())
-    instruction = get_synset_gloss(synset) if synset and with_glosses else f"Items related to {name}"
+    instruction = (
+        ((get_synset_gloss(synset) if synset else None) or f"Items related to {name}") if with_glosses else None
+    )
 
     sub_key = "Subcategory" if "Subcategory" in node else "Subcategories" if "Subcategories" in node else None
     child_json_nodes = node.get(sub_key, []) if sub_key else []

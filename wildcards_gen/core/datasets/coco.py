@@ -49,7 +49,8 @@ def generate_coco_hierarchy(with_glosses: bool = True, max_depth: int = 10) -> C
     Returns:
         CommentedMap with the hierarchy
     """
-    ensure_nltk_data()
+    if with_glosses:
+        ensure_nltk_data()
 
     logger.info("Generating COCO hierarchy...")
     categories = load_coco_categories()

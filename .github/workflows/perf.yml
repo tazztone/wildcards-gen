@@ -20,6 +20,7 @@ jobs:
         pip install --upgrade pip
         pip install -e .
         pip install pytest
+        python -c "import nltk; nltk.download('wordnet'); nltk.download('omw-1.4')"
     - name: Run Benchmark
       run: |
         python -m wildcards_gen.benchmark

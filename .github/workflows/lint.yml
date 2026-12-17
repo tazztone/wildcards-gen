@@ -32,16 +32,16 @@ jobs:
         uv venv
         . .venv/bin/activate
         uv pip install -e ".[dev,analysis]"
-        uv run python -c "import nltk; nltk.download('wordnet'); nltk.download('omw-1.4')"
+        uv run --no-sync python -c "import nltk; nltk.download('wordnet'); nltk.download('omw-1.4')"
 
     - name: Run Ruff Format Check
-      run: uv run ruff format --check .
+      run: uv run --no-sync ruff format --check .
 
     - name: Run Ruff Lint Check
-      run: uv run ruff check .
+      run: uv run --no-sync ruff check .
 
     - name: Run Mypy Type Check
-      run: uv run mypy .
+      run: uv run --no-sync mypy .
 
     - name: Run Unit Tests
-      run: uv run pytest -m "not network"
+      run: uv run --no-sync pytest -m "not network"

@@ -5,12 +5,12 @@ set -euo pipefail
 # Runs formatting checks, linting, and type checking in the correct order.
 
 echo "--- Running Ruff Format Check ---"
-uv run ruff format --check .
+uv run --no-sync ruff format --check .
 
 echo "--- Running Ruff Lint Check ---"
-uv run ruff check .
+uv run --no-sync ruff check .
 
 echo "--- Running Mypy Type Check ---"
-uv run mypy .
+uv run --no-sync mypy .
 
 echo "--- All checks passed! ---"

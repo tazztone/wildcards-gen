@@ -64,10 +64,8 @@ def build_taxonomy_tree(
     # Always resolve synset so HierarchyBuilder smart pruning can inspect significance
     synset = get_synset_from_wnid(wnid)
     instruction = None
-    if with_glosses and synset:
-        instruction = get_synset_gloss(synset)
-    if not instruction:
-        instruction = f"Items related to {name}"
+    if with_glosses:
+        instruction = (get_synset_gloss(synset) if synset else None) or f"Items related to {name}"
 
     children_indices = children_map.get(idx, [])
 
