@@ -1189,7 +1189,14 @@ def launch_gui(share=False, port=None):
                         allow_custom_value=True,
                     )
                     set_save_model = gr.Button("Update Model")
-                    set_save_model.click(lambda m: m, inputs=[set_model], outputs=[model_state])
+
+                    def update_model(m):
+                        if m:
+                            config.set("model", m)
+                            config.save()
+                        return m
+
+                    set_save_model.click(update_model, inputs=[set_model], outputs=[model_state])
 
         # === Event Wiring ===
 

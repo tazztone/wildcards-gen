@@ -129,7 +129,7 @@ model: "google/gemma-3-27b-it:free"   # Default: free Gemma on OpenRouter
 paths:
   output_dir: "./output"
 generation:
-  default_depth: 3
+  default_depth: 10                     # Default: 10
   add_glosses: true
 ```
 
