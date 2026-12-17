@@ -111,7 +111,7 @@ class TestArranger(unittest.TestCase):
 
             # Fail both LCA and Medoid
             mock_get_lca.return_value = None
-            
+
             items = ["a", "b", "c", "d"]
             groups, leftovers, _, _ = arrange_list(items, model_name="dummy", threshold=0.5, min_cluster_size=2)
 
@@ -211,7 +211,7 @@ class TestArranger(unittest.TestCase):
 
             # Both return SAME LCA "bird"
             mock_get_lca.return_value = "bird"
-            
+
             # Define side effect for get_medoid for the two clusters (approx)
             # Actually arranger calls get_medoid inside _generate_descriptive_name or only if LCA fails?
             # It calls it inside now if needed? No, logic is:
@@ -234,6 +234,33 @@ class TestArranger(unittest.TestCase):
             keys = sorted(groups.keys())
             self.assertTrue(any(k.startswith("bird") for k in keys))
             self.assertEqual(len(keys), 2)
+
+
+def test_pass2_leftover_embedding_alignment():
+    """Pass 2 must receive embeddings aligned with sorted final_leftovers, not original term order."""
+    # Unsorted terms (>20 to trigger pass 2)
+    terms = [f"item_{i:02d}" for i in range(25, 0, -1)]
+    # Distinct 1D embedding equal to numeric suffix of each term
+    embs = np.array([[float(t.split("_")[1])] for t in terms])
+    captured = []
+
+    def fake_single_pass(pass_terms, pass_embs, **kwargs):
+        captured.append((list(pass_terms), pass_embs.copy()))
+        return {}, sorted(pass_terms), {}, {}
+
+    with (
+        patch("wildcards_gen.core.arranger.check_dependencies", return_value=True),
+        patch("wildcards_gen.core.arranger.load_embedding_model", return_value=MagicMock()),
+        patch("wildcards_gen.core.arranger.get_cached_embeddings", return_value=embs),
+        patch("wildcards_gen.core.arranger._arrange_single_pass", side_effect=fake_single_pass),
+    ):
+        arrange_list(terms, min_cluster_size=5)
+
+    assert len(captured) == 2
+    p2_terms, p2_embs = captured[1]
+    assert p2_terms == sorted(terms)
+    expected = np.array([[float(t.split("_")[1])] for t in p2_terms])
+    np.testing.assert_array_equal(p2_embs, expected)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
-import sklearn  # Workaround for torch import bug
 import sys
 from unittest.mock import MagicMock, patch
 
 import pytest
+import sklearn  # Workaround for torch import bug
 from ruamel.yaml.comments import CommentedMap
 
 from wildcards_gen.core.datasets.imagenet import generate_imagenet_tree

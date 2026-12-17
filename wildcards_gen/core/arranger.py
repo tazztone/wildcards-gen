@@ -11,8 +11,8 @@ Key features:
 """
 
 import hashlib
+import io
 import logging
-import pickle
 import re
 import sqlite3
 from typing import Any, Dict, List, Optional, Tuple, cast
@@ -37,7 +37,18 @@ logger = logging.getLogger(__name__)
 
 # Persistent Cache Config
 DB_PATH = config.db_path
-_MEM_CACHE: Dict[str, Any] = {}  # LRU/Process-local cache
+_MEM_CACHE: Dict[str, Any] = {}  # Process-local cache
+_INITIALIZED_DBS: set[str] = set()
+
+
+def _serialize_vector(vec: Any) -> bytes:
+    buf = io.BytesIO()
+    np.save(buf, np.asarray(vec), allow_pickle=False)
+    return buf.getvalue()
+
+
+def _deserialize_vector(blob: bytes) -> Any:
+    return np.load(io.BytesIO(blob), allow_pickle=False)
 
 
 def _init_db():
@@ -50,16 +61,21 @@ def _init_db():
                     vector BLOB
                 )
             """)
+        _INITIALIZED_DBS.add(str(DB_PATH))
     except Exception as e:
         logger.warning(f"Failed to init embedding DB at {DB_PATH}: {e}")
 
 
-def get_cached_embeddings(model, terms: List[str]):
+def get_cached_embeddings(model, terms: List[str], model_name: Optional[str] = None):
     """Get embeddings with persistent SQLite caching + memory fallback."""
     if not terms:
         return np.array([])
 
-    term_hashes = [hashlib.md5(t.encode("utf-8")).hexdigest() for t in terms]
+    if str(DB_PATH) not in _INITIALIZED_DBS:
+        _init_db()
+
+    cache_model = model_name or getattr(model, "model_name", None) or "default"
+    term_hashes = [hashlib.md5(f"{cache_model}\0{t}".encode("utf-8")).hexdigest() for t in terms]
     embeddings = [None] * len(terms)
     missing_indices = []
 
@@ -90,7 +106,7 @@ def get_cached_embeddings(model, terms: List[str]):
 
                 for row in cursor.fetchall():
                     h, v = row
-                    emb = pickle.loads(v)
+                    emb = _deserialize_vector(v)
                     _MEM_CACHE[h] = emb
                     # Fill all occurrences of this hash
                     for j, orig_h in enumerate(term_hashes):
@@ -117,7 +133,7 @@ def get_cached_embeddings(model, terms: List[str]):
 
         embeddings[missing_idx] = emb
         _MEM_CACHE[term_hash] = emb
-        db_inserts.append((term_hash, pickle.dumps(emb)))
+        db_inserts.append((term_hash, _serialize_vector(emb)))
 
     try:
         with sqlite3.connect(DB_PATH, timeout=10) as conn:
@@ -129,10 +145,6 @@ def get_cached_embeddings(model, terms: List[str]):
         logger.warning(f"DB Write failed: {e}")
 
     return np.array(embeddings)
-
-
-# Initialize DB on import (safe for concurrency as it's just CREATE TABLE IF NOT EXISTS)
-_init_db()
 
 
 def normalize_term(term: str) -> str:
@@ -654,7 +666,7 @@ def arrange_list(
     # 1. Embeddings (Computed Once)
     model = load_embedding_model(model_name)
     normalized = [normalize_term(t) for t in terms]
-    embeddings = get_cached_embeddings(model, normalized)
+    embeddings = get_cached_embeddings(model, normalized, model_name=model_name)
 
     if len(embeddings) == 0:
         return (
@@ -681,8 +693,9 @@ def arrange_list(
     # and if the user isn't already using strict settings (min_size=2)
     stats_2 = None
     if len(final_leftovers) > 20 and min_cluster_size > 2:
-        # Determine indices of leftovers in original list to slice embeddings
-        leftover_indices = [i for i, t in enumerate(terms) if t in final_leftovers]
+        # Map in final_leftovers (sorted) order so terms stay aligned with their embeddings
+        term_to_idx = {t: i for i, t in enumerate(terms)}
+        leftover_indices = [term_to_idx[t] for t in final_leftovers]
         leftover_embeddings = embeddings[leftover_indices]
 
         groups_2, leftovers_2, stats_2, meta_2 = _arrange_single_pass(

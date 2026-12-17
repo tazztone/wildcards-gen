@@ -65,6 +65,7 @@ class TraversalBudget:
                 break
         return truncated
 
+
 class SmartConfig:
     """Configuration for smart pruning."""
 
@@ -194,8 +195,9 @@ class SmartConfig:
             ),
             semantic_arrangement_method=override.get("semantic_arrangement_method", self.semantic_arrangement_method),
             debug_arrangement=override.get("debug_arrangement", self.debug_arrangement),
-            skip_nodes=override.get("SKIP_NODES", self.skip_nodes),
+            skip_nodes=override.get("skip_nodes", override.get("SKIP_NODES", self.skip_nodes)),
             orphans_label_template=override.get("orphans_label_template", self.orphans_label_template),
+            preview_limit=self.preview_limit,
             umap_n_neighbors=override.get("umap_n_neighbors", self.umap_n_neighbors),
             umap_min_dist=override.get("umap_min_dist", self.umap_min_dist),
             umap_n_components=override.get("umap_n_components", self.umap_n_components),
@@ -248,7 +250,7 @@ def apply_semantic_arrangement(
     if return_metadata:
         from .arranger import arrange_list
 
-        groups, leftovers, metadata = arrange_list(
+        groups, leftovers, _stats, metadata = arrange_list(
             items,
             model_name=config.semantic_model,
             threshold=config.semantic_arrangement_threshold,
@@ -261,7 +263,7 @@ def apply_semantic_arrangement(
             umap_n_components=config.umap_n_components,
             min_samples=config.hdbscan_min_samples,
         )
-        return groups, leftovers, metadata
+        return groups, leftovers, metadata or {}
     else:
         from .arranger import arrange_hierarchy
 

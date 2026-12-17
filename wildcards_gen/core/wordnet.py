@@ -129,10 +129,12 @@ def is_in_valid_set(synset: Any, valid_wnids: Optional[Collection[str]]) -> bool
 @functools.lru_cache(maxsize=1024)
 def _get_all_descendants_cached(synset, valid_wnids: Optional[frozenset] = None) -> List[str]:
     """Cached implementation of descendant traversal."""
+    if valid_wnids is not None and not valid_wnids:
+        return []
     descendants = set()
     try:
         # closure() can be slow for high-up nodes like 'entity.n.01'
-        if valid_wnids:
+        if valid_wnids is not None:
             # Pre-parse valid_wnids for faster O(1) tuple lookup
             valid_keys = {(wnid[0], int(wnid[1:])) for wnid in valid_wnids if len(wnid) >= 2}
 
@@ -153,8 +155,8 @@ def get_all_descendants(synset, valid_wnids: Optional[Set[str]] = None) -> List[
     Get all descendant names of a synset.
     Wrapper that handles caching by freezing the validation set.
     """
-    frozen_valid = frozenset(valid_wnids) if valid_wnids else None
-    return _get_all_descendants_cached(synset, frozen_valid)
+    frozen_valid = frozenset(valid_wnids) if valid_wnids is not None else None
+    return list(_get_all_descendants_cached(synset, frozen_valid))
 
 
 # Categories to optionally blacklist (too abstract)

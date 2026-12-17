@@ -81,5 +81,44 @@ class TestSmartConfigMergeOrphans(unittest.TestCase):
         self.assertTrue(config.merge_orphans)
 
 
+def test_apply_semantic_arrangement_return_metadata_unpack():
+    """apply_semantic_arrangement unpacks all 4 values from arrange_list."""
+    from unittest.mock import patch
+
+    from wildcards_gen.core.smart import apply_semantic_arrangement
+
+    cfg = SmartConfig(enabled=True, semantic_arrangement=True)
+    with (
+        patch("wildcards_gen.core.linter.check_dependencies", return_value=True),
+        patch(
+            "wildcards_gen.core.arranger.arrange_list",
+            return_value=({"g": ["a"]}, ["b"], {"pass_1": {}}, {"g": {"source": "lca"}}),
+        ),
+    ):
+        groups, leftovers, meta = apply_semantic_arrangement(["a", "b"], cfg, return_metadata=True)
+    assert groups == {"g": ["a"]}
+    assert leftovers == ["b"]
+    assert meta == {"g": {"source": "lca"}}
+
+
+def test_get_child_config_skip_nodes_and_preview_limit():
+    cfg = SmartConfig(
+        enabled=True,
+        preview_limit=42,
+        category_overrides={"dog": {"skip_nodes": ["canine"], "min_depth": 2}},
+    )
+    child = cfg.get_child_config("dog")
+    assert "canine" in child.skip_nodes
+    assert child.preview_limit == 42
+
+
+def test_wordnet_empty_valid_wnids_returns_empty():
+    from wildcards_gen.core.wordnet import get_all_descendants
+
+    syn = MagicMock()
+    syn.closure.return_value = [MagicMock()]
+    assert get_all_descendants(syn, valid_wnids=set()) == []
+
+
 if __name__ == "__main__":
     unittest.main()

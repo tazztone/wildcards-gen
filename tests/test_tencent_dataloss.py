@@ -80,5 +80,21 @@ class TestTencentDataLoss(unittest.TestCase):
             self.assertTrue(found, "Data Loss! 'Apple' not found in hierarchy.")
 
 
+def test_builder_preserves_nested_arranged_dict():
+    """Nested dicts returned by arrange_hierarchy must become child TaxonomyNodes, not dropped dict keys."""
+    from wildcards_gen.core.builder import HierarchyBuilder, TaxonomyNode
+
+    root = TaxonomyNode(
+        name="Root",
+        metadata={"is_root": True},
+        children=[TaxonomyNode(name="Flat", items=["a", "b", "c", "d", "e"])],
+    )
+    cfg = SmartConfig(enabled=True, min_leaf_size=1, semantic_arrangement=True)
+    nested = {"Outer": {"Inner": ["a", "b", "c", "d", "e"]}}
+    with patch("wildcards_gen.core.builder.apply_semantic_arrangement", return_value=(nested, [], {})):
+        res = HierarchyBuilder(cfg).build(root)
+    assert res["Root"]["Flat"]["Outer"]["Inner"] == ["a", "b", "c", "d", "e"]
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,4 +1,5 @@
 import logging
+import re
 from typing import Any, Dict, Optional, cast
 
 from ruamel.yaml.comments import CommentedMap
@@ -114,9 +115,11 @@ class ConstraintShaper:
                     # If it's the ONLY child, promote it entirely
                     if len(v) == 1:
                         new_node[k] = child_val
-                        # Preserve comment
+                        # Preserve comment (prefer child comment, fall back to parent)
                         if isinstance(v, CommentedMap) and match_key in v.ca.items:  # type: ignore
                             new_node.ca.items[k] = v.ca.items[match_key]  # type: ignore
+                        elif isinstance(node, CommentedMap) and k in node.ca.items:  # type: ignore
+                            new_node.ca.items[k] = node.ca.items[k]  # type: ignore
                     else:
                         # It has siblings. We should "dissolve" the matching child into the parent.
                         # BUT: a dict key 'k' can't hold both a list and other dicts easily in YAML
@@ -148,10 +151,12 @@ class ConstraintShaper:
 
                         # Preserve comment for the renamed child (must be done BEFORE popping)
                         if isinstance(v, CommentedMap) and match_key in v.ca.items:
-                             v.ca.items[new_key] = v.ca.items[match_key]
-                             
+                            v.ca.items[new_key] = v.ca.items[match_key]
+
                         v[new_key] = v.pop(match_key)
                         new_node[k] = v
+                        if isinstance(node, CommentedMap) and k in node.ca.items:  # type: ignore
+                            new_node.ca.items[k] = node.ca.items[k]  # type: ignore
                     continue
 
             new_node[k] = v
@@ -300,10 +305,10 @@ class ConstraintShaper:
                 return new_node
 
             # Only promote single child content if the current node is a generic container
-            # or if it's a tautology (already handled by _prune_tautologies mostly, 
+            # or if it's a tautology (already handled by _prune_tautologies mostly,
             # but we allow 'Base'/'General' to be promoted if they are single children).
             generic_names = {"other", "misc", "general", "base", "everything"}
-            is_generic = any(g in key.lower() for g in generic_names)
+            is_generic = bool(generic_names.intersection(re.split(r"[^a-z0-9]+", key.lower())))
 
             if is_generic:
                 if isinstance(val, dict):

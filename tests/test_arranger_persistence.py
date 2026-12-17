@@ -109,6 +109,28 @@ class TestArrangerPersistence(unittest.TestCase):
         conn.close()
         self.assertEqual(count, 500)
 
+    @patch("wildcards_gen.core.arranger.compute_list_embeddings")
+    def test_model_scoped_cache_and_no_pickle(self, mock_compute):
+        """Different models must not collide in memory or SQLite cache, and blobs use .npy format."""
+        mock_compute.side_effect = [np.array([[1.0, 2.0]]), np.array([[9.0, 8.0, 7.0]])]
+
+        e1 = arranger.get_cached_embeddings(None, ["apple"], model_name="minilm")
+        e2 = arranger.get_cached_embeddings(None, ["apple"], model_name="mpnet")
+        self.assertEqual(mock_compute.call_count, 2)
+        self.assertEqual(e1.shape, (1, 2))
+        self.assertEqual(e2.shape, (1, 3))
+
+        conn = sqlite3.connect(self.db_path)
+        blobs = [row[0] for row in conn.execute("SELECT vector FROM embeddings").fetchall()]
+        conn.close()
+        self.assertEqual(len(blobs), 2)
+        for blob in blobs:
+            self.assertTrue(blob.startswith(b"\x93NUMPY"))
+
+        arranger._MEM_CACHE.clear()
+        e1_db = arranger.get_cached_embeddings(None, ["apple"], model_name="minilm")
+        np.testing.assert_array_equal(e1, e1_db)
+
 
 if __name__ == "__main__":
     unittest.main()

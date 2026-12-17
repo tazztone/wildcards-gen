@@ -119,10 +119,8 @@ class HierarchyBuilder:
                 )
 
                 if isinstance(arranged, dict) and arranged:
-                    # Convert arranged dict to nodes
-                    new_children = []
-                    for g_name, g_items in arranged.items():
-                        new_children.append(TaxonomyNode(name=g_name, items=g_items))
+                    # Convert arranged dict (possibly nested) to nodes
+                    new_children = self._dict_to_nodes(arranged)
 
                     if leftovers:
                         label = current_config.orphans_label_template
@@ -173,8 +171,7 @@ class HierarchyBuilder:
                     context=f"orphans of {name}",
                 )
                 if isinstance(arranged, dict) and arranged:
-                    for g_name, g_items in arranged.items():
-                        processed_children.append(TaxonomyNode(name=g_name, items=g_items))
+                    processed_children.extend(self._dict_to_nodes(arranged))
                     collected_orphans = leftovers
 
             if collected_orphans:
@@ -204,6 +201,16 @@ class HierarchyBuilder:
         return TaxonomyNode(
             name=name, children=processed_children, items=node.items, metadata=metadata
         ), collected_orphans
+
+    def _dict_to_nodes(self, mapping: Dict[str, Any]) -> List[TaxonomyNode]:
+        """Recursively convert arranged dict (lists or nested dicts) into TaxonomyNodes."""
+        nodes: List[TaxonomyNode] = []
+        for g_name, g_val in mapping.items():
+            if isinstance(g_val, dict):
+                nodes.append(TaxonomyNode(name=g_name, children=self._dict_to_nodes(g_val)))
+            else:
+                nodes.append(TaxonomyNode(name=g_name, items=g_val))
+        return nodes
 
     def _collect_all_items(self, node: TaxonomyNode) -> List[str]:
         """Collect all leaf items from a node and its children."""
@@ -246,9 +253,13 @@ class HierarchyBuilder:
 
             if label not in res:
                 res[label] = CommentedSeq(sorted(node.items, key=str.casefold))
-            else:
+            elif isinstance(res[label], (list, CommentedSeq)):
                 # Merge items into existing list
                 existing = list(res[label])
                 res[label] = CommentedSeq(sorted(list(set(existing + node.items)), key=str.casefold))
+            else:
+                # Avoid overwriting a nested CommentedMap with a list of its keys
+                fallback_label = f"{label}_items"
+                res[fallback_label] = CommentedSeq(sorted(node.items, key=str.casefold))
 
         return res

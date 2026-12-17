@@ -61,12 +61,11 @@ def build_taxonomy_tree(
     name = cat_info["name"].split(",")[0].strip()
     wnid = cat_info["id"]
 
-    # Get instruction
+    # Always resolve synset so HierarchyBuilder smart pruning can inspect significance
+    synset = get_synset_from_wnid(wnid)
     instruction = None
-    if with_glosses:
-        synset = get_synset_from_wnid(wnid)
-        if synset:
-            instruction = get_synset_gloss(synset)
+    if with_glosses and synset:
+        instruction = get_synset_gloss(synset)
     if not instruction:
         instruction = f"Items related to {name}"
 
@@ -96,6 +95,7 @@ def build_taxonomy_tree(
             items=sorted(list(set(leaves)), key=str.casefold),
             metadata={
                 "instruction": instruction,
+                "synset": synset,
                 "wnid": wnid,
                 "depth": depth,
                 "is_root": (cat_info["parent"] == -1),
@@ -114,6 +114,7 @@ def build_taxonomy_tree(
         children=child_nodes,
         metadata={
             "instruction": instruction,
+            "synset": synset,
             "wnid": wnid,
             "depth": depth,
             "is_root": (cat_info["parent"] == -1),

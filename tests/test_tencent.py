@@ -46,6 +46,8 @@ def test_generate_tencent_hierarchy(mock_ensure, mock_gloss, mock_get_synset, mo
     builder = HierarchyBuilder(SmartConfig(enabled=False))
     # Wrap in root name to match old logic expectations
     assert hierarchy is not None
+    assert hierarchy.metadata.get("synset") is mock_synset
+    assert hierarchy.children[0].metadata.get("synset") is mock_synset
     hierarchy_dict = CommentedMap({hierarchy.name: builder._to_commented_map(hierarchy)})
 
     # Verify structure

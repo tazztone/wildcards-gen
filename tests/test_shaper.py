@@ -134,3 +134,32 @@ def test_normalize_casing():
     # Leaf items should be lowercase and sorted
     assert result["Food"]["Fruit"] == ["apple", "banana"]
     assert result["Vegetable"] == ["carrot"]
+
+
+def test_flatten_singles_whole_token_only():
+    """Only true generic container tokens flatten; substrings like 'baseball' or 'mother' stay."""
+    tree: Dict[str, Any] = {
+        "Root": {
+            "Baseball": ["bat", "glove"],
+            "Mother": ["mom"],
+            "Database": ["sql"],
+            "Other (Fruit)": {"Citrus": ["lemon", "lime"]},
+            "other_food": ["bread", "rice"],
+        }
+    }
+    result = ConstraintShaper(tree).shape(min_leaf_size=0, flatten_singles=True)
+    assert "Baseball" in result["Root"]
+    assert "Mother" in result["Root"]
+    assert "Database" in result["Root"]
+
+
+def test_flatten_singles_does_not_strip_substring_wrapper():
+    for name in ("Baseball", "Mother", "Database", "Leather"):
+        tree: Dict[str, Any] = {name: {"Items": ["a", "b"]}}
+        res = ConstraintShaper(tree).shape(min_leaf_size=0, flatten_singles=True, preserve_roots=False)
+        assert name in res
+
+    for generic in ("Other (Fruit)", "other_food", "General", "Base", "misc"):
+        tree = {generic: {"Citrus": ["lemon", "lime"]}}
+        res = ConstraintShaper(tree).shape(min_leaf_size=0, flatten_singles=True, preserve_roots=False)
+        assert "Citrus" in res

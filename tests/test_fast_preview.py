@@ -18,8 +18,10 @@ def test_traversal_budget():
 @patch("wildcards_gen.core.datasets.imagenet.ensure_imagenet_1k_data")
 def test_imagenet_limit(mock_ensure):
     # Setup mock WordNet hierarchy
-    with patch("wildcards_gen.core.datasets.imagenet.wn") as mock_wn, \
-         patch("wildcards_gen.core.datasets.imagenet.get_primary_synset") as mock_get_primary:
+    with (
+        patch("wildcards_gen.core.datasets.imagenet.wn") as mock_wn,
+        patch("wildcards_gen.core.datasets.imagenet.get_primary_synset") as mock_get_primary,
+    ):
         mock_root = MagicMock()
         mock_get_primary.side_effect = lambda x: mock_root if x == "vehicle" else None
         mock_root.pos.return_value = "n"
